@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android's network-security-config matches by hostname, not by IP/CIDR range, so a LAN
+  allowlist can't be expressed declaratively here (the user connects by IP, and that IP
+  varies per network). Cleartext is therefore allowed globally, as in the reference app
+  (Hermes Mobile sets usesCleartextTraffic="true" for the same reason) — this is a
+  conscious choice for a LAN-only admin tool, documented in ARCHITECTURE.md §7, not an
+  oversight. If/when HTTPS-only mode ships, this file becomes the place to enforce it
+  per-host once the connection profile's host is known at config time.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

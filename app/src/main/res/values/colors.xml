@@ -1,0 +1,7 @@
+<resources>
+    <!-- Grafito (fondo) + naranja Hermes (acento). Usado solo por themes.xml para la
+         ventana nativa antes de que Compose cargue; la paleta completa está en
+         ui/theme/Color.kt. -->
+    <color name="carbon_950">#121212</color>
+    <color name="hermes_orange">#FF7A33</color>
+</resources>

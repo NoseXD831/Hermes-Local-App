@@ -1,0 +1,9 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- El tema real (colores Compose) vive en ui/theme/Theme.kt; este estilo XML solo
+         fija la ventana para el splash/antes de que Compose tome el control. -->
+    <style name="Theme.HermesLocal" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/carbon_950</item>
+        <item name="android:statusBarColor" tools:targetApi="21">@color/carbon_950</item>
+        <item name="android:navigationBarColor" tools:targetApi="21">@color/carbon_950</item>
+    </style>
+</resources>

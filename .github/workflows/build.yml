@@ -69,6 +69,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Android 34
         run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager "system-images;android-34;google_apis;x86_64" "emulator"
           echo no | avdmanager create avd -n chatllm -k "system-images;android-34;google_apis;x86_64"
           sudo chgrp "$(id -gn)" /dev/kvm

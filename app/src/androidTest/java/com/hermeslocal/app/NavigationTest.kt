@@ -19,7 +19,13 @@ class NavigationTest {
             val test = Provider("local-test", "Test", server.url("/v1").toString(), "", "model")
             try {
                 app.profileStore.saveProfile(original.copy(providers = listOf(test), selected = test.id))
-                ui.activityRule.scenario.recreate()
+                val activity = ui.activity
+                ui.runOnUiThread {
+                    val vm = androidx.lifecycle.ViewModelProvider(activity,
+                        com.hermeslocal.app.ui.nav.HermesViewModelFactory(app))
+                        .get(com.hermeslocal.app.ui.settings.SettingsViewModel::class.java)
+                    vm.updateProfile { app.activeProfile() }
+                }
                 ui.onNodeWithContentDescription("Configuración").performClick()
                 listOf("Workspace", "Skills", "Servidores MCP", "Proveedores y modelos", "Integraciones").forEach { name ->
                     ui.onNodeWithText(name).performScrollTo().performClick()

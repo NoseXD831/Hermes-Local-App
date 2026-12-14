@@ -24,7 +24,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
@@ -33,7 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -65,6 +68,7 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     viewModel: ChatViewModel,
     conversationListViewModel: ConversationListViewModel,
+    onSettings: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val conversations by conversationListViewModel.conversations.collectAsState()
@@ -138,6 +142,9 @@ fun ChatScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = onSettings) {
+                            Icon(Icons.Filled.Settings, "Configuración")
+                        }
                         IconButton(onClick = {
                             conversationListViewModel.createConversation { viewModel.openConversation(it) }
                         }) {
@@ -148,18 +155,19 @@ fun ChatScreen(
             },
             snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Column(modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 if (uiState.messages.isEmpty()) {
                     Welcome(Modifier.weight(1f), viewModel::updateDraft, uiState.draftText.isBlank() && !uiState.isGenerating)
                 } else {
                     MessageList(uiState.messages, Modifier.weight(1f))
                 }
                 if (uiState.isGenerating) {
-                    GenerationIndicator(onCancel = viewModel::cancelGeneration)
+                    GenerationIndicator()
                 }
                 ChatInputBar(
                     text = uiState.draftText,
-                    enabled = !uiState.isGenerating,
+                    generating = uiState.isGenerating,
+                    onCancel = viewModel::cancelGeneration,
                     onTextChange = viewModel::updateDraft,
                     onSend = viewModel::sendDraft,
                 )
@@ -218,7 +226,7 @@ private fun MessageBubble(message: ChatMessageEntity) {
 }
 
 @Composable
-private fun GenerationIndicator(onCancel: () -> Unit) {
+private fun GenerationIndicator() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,37 +240,52 @@ private fun GenerationIndicator(onCancel: () -> Unit) {
             color = MaterialTheme.colorScheme.primary,
         )
         Text("Generando respuesta…", style = MaterialTheme.typography.bodySmall)
-        Box(modifier = Modifier.weight(1f))
-        IconButton(onClick = onCancel) {
-            Icon(Icons.Filled.Stop, contentDescription = "Cancelar generación")
-        }
+
     }
 }
 
 @Composable
 private fun ChatInputBar(
     text: String,
-    enabled: Boolean,
+    generating: Boolean,
+    onCancel: () -> Unit,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        color = colors.surfaceContainerHigh,
+        shape = RoundedCornerShape(30.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.09f)),
     ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text("Pregunta a Hermes…", maxLines = 1) },
-            maxLines = 5,
-            shape = RoundedCornerShape(26.dp),
-            enabled = enabled,
-        )
-        FilledIconButton(onClick = onSend, enabled = enabled && text.isNotBlank()) {
-            Icon(Icons.Filled.Send, contentDescription = "Enviar")
+        Row(
+            modifier = Modifier.padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = onTextChange,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 2.dp),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                cursorBrush = SolidColor(colors.primary),
+                maxLines = 6,
+                decorationBox = { field ->
+                    Box {
+                        if (text.isEmpty()) {
+                            Text("Pregunta a Hermes…", color = colors.onSurfaceVariant, maxLines = 1)
+                        }
+                        field()
+                    }
+                },
+            )
+            FilledIconButton(
+                onClick = if (generating) onCancel else onSend,
+                enabled = generating || text.isNotBlank(),
+            ) {
+                if (generating) Icon(Icons.Filled.Stop, "Detener respuesta")
+                else Icon(Icons.Filled.ArrowUpward, "Enviar")
+            }
         }
     }
 }

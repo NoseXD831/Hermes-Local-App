@@ -1,5 +1,15 @@
 package com.hermeslocal.app.ui.settings
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.hermeslocal.app.ui.nav.HermesDestination
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,13 +27,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel) {
+fun SettingsScreen(viewModel: SettingsViewModel, onOpen: (HermesDestination) -> Unit) {
     val profile by viewModel.profile.collectAsState()
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        Text("Administración", style = MaterialTheme.typography.titleMedium)
+        Surface(shape = MaterialTheme.shapes.extraLarge) {
+            Column {
+                listOf(HermesDestination.Services, HermesDestination.SkillsAndTasks, HermesDestination.Logs)
+                    .forEach { section ->
+                        ListItem(
+                            modifier = Modifier.clickable { onOpen(section) },
+                            headlineContent = { Text(section.label) },
+                            leadingContent = { Icon(section.icon, null, tint = MaterialTheme.colorScheme.primary) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            ),
+                        )
+                    }
+            }
+        }
+
         Text("Conexión con Hermes Agent", style = MaterialTheme.typography.titleMedium)
 
         OutlinedTextField(

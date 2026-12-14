@@ -15,5 +15,5 @@ enum class HermesDestination(val route: String, val label: String, val icon: Ima
     Services("services", "Servicios", Icons.Filled.Build),
     SkillsAndTasks("skills_tasks", "Skills", Icons.Filled.Extension),
     Logs("logs", "Logs", Icons.Filled.Description),
-    Settings("settings", "Ajustes", Icons.Filled.Settings),
+    Settings("settings", "Configuración", Icons.Filled.Settings),
 }

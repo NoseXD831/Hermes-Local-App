@@ -12,11 +12,7 @@ import com.hermeslocal.app.ui.nav.HermesDestination as Page
 import kotlinx.coroutines.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceError
-import androidx.compose.ui.viewinterop.AndroidView
+import com.hermeslocal.app.data.ws.ServeClient
 
 @Composable
 internal fun AgentPanel(vm: SettingsViewModel, p: ConnectionProfile) {
@@ -28,7 +24,7 @@ internal fun AgentPanel(vm: SettingsViewModel, p: ConnectionProfile) {
     var status by remember { mutableStateOf("Desconectado") }
     var url by remember { mutableStateOf("") }
     Text("Termux · hermes serve", style = MaterialTheme.typography.titleMedium)
-    Text("El panel usa el cliente web del servidor. Su estado web no confirma una sesión JSON-RPC.")
+    Text("Sesión local · se desconecta al salir. El chat mantiene su proveedor.")
     if (url.isEmpty()) {
         Field("Host", host) { host = it.trim() }
         Field("Puerto de serve", port) { port = it }
@@ -62,7 +58,7 @@ internal fun AgentPanel(vm: SettingsViewModel, p: ConnectionProfile) {
                     url = target
                 }
             }
-        }) { Text("Conectar al panel") }
+        }) { Text("Conectar") }
         TextButton(onClick = {
             if (save() != null) {
                 vm.updateProfile { it.copy(selected = "local") }
@@ -72,37 +68,48 @@ internal fun AgentPanel(vm: SettingsViewModel, p: ConnectionProfile) {
     } else {
         OutlinedButton(onClick = { url = ""; status = "Desconectado" }) { Text("Desconectar") }
     }
-    Text(status)
-    if (url.isNotEmpty()) AgentWeb(url) { status = it }
-}
-
-@android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun AgentWeb(origin: String, state: (String) -> Unit) {
-    val context = LocalContext.current
-    val web = remember(origin) {
-        WebView(context).apply {
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = object : WebViewClient() {
-                private var failed = false
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    !request.url.toString().startsWith(origin)
-                override fun onReceivedError(view: WebView, req: WebResourceRequest, error: WebResourceError) {
-                    if (req.isForMainFrame) { failed = true; state("Error · " + error.description) }
-                }
-                override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, res: android.webkit.WebResourceResponse) {
-                    if (req.isForMainFrame) { failed = true; state("HTTP " + res.statusCode) }
-                }
-                override fun onPageFinished(view: WebView, url: String) {
-                    if (!failed && url.startsWith(origin)) state("Panel web cargado")
-                }
+    if (url.isEmpty()) Text(status) else key(url) {
+        val client = remember { ServeClient(url) }
+        val state by client.status.collectAsState()
+        val connected by client.connected.collectAsState()
+        var names by remember { mutableStateOf(emptyList<String>()) }
+        var detail by remember { mutableStateOf("") }
+        val scope = rememberCoroutineScope()
+        DisposableEffect(client) { onDispose { client.close() } }
+        LaunchedEffect(client) {
+            try {
+                client.connect()
+            } catch (e: Exception) {
+                client.close()
+                status = if (e is IllegalStateException) e.message.orEmpty() else "Error de conexión · " + e.javaClass.simpleName
+                url = ""
             }
-            loadUrl(origin)
+        }
+        Text(state)
+        if (connected) {
+            OutlinedButton(onClick = {
+                scope.launch {
+                    runCatching { client.skills() }.onSuccess { names = it; detail = "${it.size} Skills" }
+                        .onFailure { detail = "La instalación no ofrece el catálogo REST de Skills o requiere autorización." }
+                }
+            }) { Text("Consultar Skills de Hermes") }
+            Text(detail)
+            names.forEach { name ->
+                if (p.skills.any { it.name == name }) Text("$name · importada")
+                else TextButton(onClick = {
+                    scope.launch {
+                        runCatching {
+                            val body = client.content(name)
+                            require(body.isNotBlank() && body.length <= 24000)
+                            vm.updateProfile { old ->
+                                old.copy(skills = (old.skills + Instruction(name, body)).distinctBy { it.name })
+                            }
+                            detail = "Importada sin activar. Revísala en Configuración → Skills."
+                        }.onFailure { detail = "No se pudo importar como instrucciones de texto." }
+                    }
+                }) { Text("Importar · $name") }
+            }
         }
     }
-    AndroidView(factory = { web }, modifier = Modifier.fillMaxWidth().height(540.dp))
-    DisposableEffect(web) { onDispose { web.stopLoading(); web.destroy() } }
 }
+

@@ -4,7 +4,7 @@
 
 - Identidad original, icono adaptativo vectorial y pantalla de inicio.
 - Perfiles de proveedores cifrados, selector, adjuntos, copia y regeneración.
-- Workspace privado, instrucciones importadas, herramientas MCP con aprobación y panel opcional de Hermes.
+- Workspace privado, instrucciones importadas, herramientas MCP con aprobación y conexión local opcional a Hermes por WebSocket.
 - Pruebas JVM de transporte y prueba instrumentada de navegación y chat.
 
 # Changelog

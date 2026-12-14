@@ -36,6 +36,7 @@ class NavigationTest {
                     }
                     ui.onNodeWithContentDescription("Volver").performClick()
                 }
+                ui.onNodeWithContentDescription("Volver").performClick()
                 ui.onNode(hasSetTextAction()).performTextInput("Hola")
                 ui.onNodeWithContentDescription("Enviar").performClick()
                 ui.waitUntil(15000) { ui.onAllNodesWithText("Regenerar").fetchSemanticsNodes().isNotEmpty() }

@@ -26,6 +26,38 @@ class TransportTest {
         }
     }
 
+    @Test fun localServeHandshake() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<script>window.__HERMES_SESSION_TOKEN__="test";</script>"""))
+            server.enqueue(MockResponse().withWebSocketUpgrade(object : okhttp3.WebSocketListener() {
+                override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
+                    webSocket.send("""{"jsonrpc":"2.0","method":"event","params":{"type":"gateway.ready"}}""")
+                }
+                override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                    if (text.contains("session.list")) webSocket.send("""{"jsonrpc":"2.0","id":"r1","result":{}}""")
+                }
+                override fun onClosing(webSocket: okhttp3.WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
+                }
+            }))
+            server.enqueue(MockResponse().setBody("""[{"name":"notes"}]"""))
+            server.enqueue(MockResponse().setBody("""{"content":"Summarize"}"""))
+            val client = com.hermeslocal.app.data.ws.ServeClient(server.url("/").toString())
+            try {
+                runBlocking {
+                    client.connect()
+                    assertTrue(client.connected.value)
+                    assertEquals("notes", client.skills().single())
+                    assertEquals("Summarize", client.content("notes"))
+                }
+                server.takeRequest()
+                assertEquals("/api/ws?token=test", server.takeRequest().path)
+                assertEquals("test", server.takeRequest().getHeader("X-Hermes-Session-Token"))
+                assertEquals("/api/skills/content?name=notes", server.takeRequest().path)
+            } finally { client.close() }
+        }
+    }
+
     @Test fun independentChat() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\ndata: [DONE]\n\n"))

@@ -1,6 +1,15 @@
 package com.hermeslocal.app.ui.chat
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import com.hermeslocal.app.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -109,11 +118,19 @@ fun ChatScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
-                            uiState.conversation?.title ?: "Hermes Local",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HermesPortrait(36)
+                            Column {
+                                Text("Hermes Mobile", style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                uiState.conversation?.title?.let {
+                                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     },
                     navigationIcon = {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -131,11 +148,12 @@ fun ChatScreen(
             },
             snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                MessageList(
-                    messages = uiState.messages,
-                    modifier = Modifier.weight(1f),
-                )
+            Column(modifier = Modifier.fillMaxSize().padding(padding).imePadding()) {
+                if (uiState.messages.isEmpty()) {
+                    Welcome(Modifier.weight(1f), viewModel::updateDraft, uiState.draftText.isBlank() && !uiState.isGenerating)
+                } else {
+                    MessageList(uiState.messages, Modifier.weight(1f))
+                }
                 if (uiState.isGenerating) {
                     GenerationIndicator(onCancel = viewModel::cancelGeneration)
                 }
@@ -178,19 +196,20 @@ private fun MessageBubble(message: ChatMessageEntity) {
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
         Surface(
-            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.padding(start = if (isUser) 40.dp else 0.dp),
+            color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp),
         ) {
             Box(modifier = Modifier.padding(12.dp)) {
                 if (isUser) {
                     Text(
                         text = message.content,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 } else {
                     MarkdownText(
                         markdown = message.content.ifEmpty { "…" },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
                 }
             }
@@ -237,11 +256,57 @@ private fun ChatInputBar(
             value = text,
             onValueChange = onTextChange,
             modifier = Modifier.weight(1f),
-            placeholder = { Text("Escribe un mensaje…") },
+            placeholder = { Text("Pregunta a Hermes…", maxLines = 1) },
+            maxLines = 5,
+            shape = RoundedCornerShape(26.dp),
             enabled = enabled,
         )
-        IconButton(onClick = onSend, enabled = enabled && text.isNotBlank()) {
+        FilledIconButton(onClick = onSend, enabled = enabled && text.isNotBlank()) {
             Icon(Icons.Filled.Send, contentDescription = "Enviar")
+        }
+    }
+}
+
+
+// Nous Research · https://github.com/NousResearch/hermes-agent/blob/main/apps/desktop/public/nous-girl-dark.png
+@Composable
+private fun HermesPortrait(size: Int) {
+    Image(painterResource(R.drawable.hermes_portrait), null, Modifier.size(size.dp))
+}
+
+@Composable
+private fun Welcome(modifier: Modifier, onDraft: (String) -> Unit, showSuggestions: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        HermesPortrait(84)
+        Text("Hermes Mobile", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold)
+        Text("¿En qué te ayudo hoy?", color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 14.dp))
+        if (showSuggestions) {
+            val ideas = listOf(
+                "Resumir un texto" to "Resume las ideas principales de este texto en tres puntos:\n",
+                "Organizar mi día" to "Ayúdame a priorizar estas tareas para hoy:\n",
+                "Entender un tema" to "Explícame con un ejemplo sencillo cómo funciona ",
+            )
+            ideas.forEach { (label, prompt) ->
+                Surface(
+                    onClick = { onDraft(prompt) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceContainer,
+                ) {
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text("↗", color = colors.primary, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
         }
     }
 }

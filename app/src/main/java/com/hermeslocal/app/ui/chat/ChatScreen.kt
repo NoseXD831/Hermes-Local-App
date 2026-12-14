@@ -1,6 +1,14 @@
 package com.hermeslocal.app.ui.chat
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import com.hermeslocal.app.data.model.provider
+import com.hermeslocal.app.ui.settings.*
+import com.hermeslocal.app.ui.common.CopyAction
+import com.hermeslocal.app.data.local.ConversationEntity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
@@ -68,16 +76,41 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     viewModel: ChatViewModel,
     conversationListViewModel: ConversationListViewModel,
+    settings: SettingsViewModel,
+    onProviders: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val conversations by conversationListViewModel.conversations.collectAsState()
+    val loaded by conversationListViewModel.conversations.collectAsState()
+    val conversations = loaded.orEmpty()
+    val profile by settings.profile.collectAsState()
+    val active = profile.provider()
+    var choose by remember { mutableStateOf(false) }
+    var attachment by remember(uiState.conversation?.id) { mutableStateOf<Document?>(null) }
+    var removal by remember { mutableStateOf<ConversationEntity?>(null) }
+    var confirmRetry by remember { mutableStateOf(false) }
+    if (confirmRetry) AlertDialog(onDismissRequest = { confirmRetry = false },
+        title = { Text("¿Reemplazar la última respuesta?") },
+        text = { Text("Se reenviará el historial a ${active?.label ?: "api-server"}. Las imágenes no se conservan.") },
+        confirmButton = { TextButton(onClick = { confirmRetry = false; viewModel.sendDraft(regenerate = true) }) { Text("Regenerar") } },
+        dismissButton = { TextButton(onClick = { confirmRetry = false }) { Text("Cancelar") } })
+    removal?.let { target ->
+        AlertDialog(onDismissRequest = { removal = null }, title = { Text("¿Eliminar esta conversación?") },
+            text = { Text(target.title) },
+            confirmButton = { TextButton(onClick = {
+                if (target.id == uiState.conversation?.id) viewModel.clearOpenConversation()
+                conversationListViewModel.deleteConversation(target)
+                removal = null
+            }) { Text("Eliminar") } },
+            dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancelar") } })
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
     // Abre la conversación más reciente al entrar, o crea una si no hay ninguna.
-    LaunchedEffect(conversations) {
+    LaunchedEffect(loaded) {
+        if (loaded == null) return@LaunchedEffect
         if (uiState.conversation == null) {
             val mostRecent = conversations.firstOrNull()
             if (mostRecent != null) {
@@ -109,12 +142,7 @@ fun ChatScreen(
                     conversationListViewModel.createConversation { viewModel.openConversation(it) }
                     scope.launch { drawerState.close() }
                 },
-                onDeleteConversation = { conversation ->
-                    conversationListViewModel.deleteConversation(conversation)
-                    if (conversation.id == uiState.conversation?.id) {
-                        viewModel.clearOpenConversation()
-                    }
-                },
+                onDeleteConversation = { removal = it },
             )
         },
     ) {
@@ -124,14 +152,24 @@ fun ChatScreen(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            HermesPortrait(36)
-                            Column {
-                                Text("Hermes Mobile", style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                uiState.conversation?.title?.let {
-                                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            ChatMark(36)
+                            Column(Modifier.clickable(enabled = !uiState.isGenerating) { choose = true }) {
+                                Text("ChatLLM", style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text((active?.let { it.label + " · " + it.model }
+                                    ?: if (profile.selected == "local") "api-server" else "Elegir modelo") + " ▾",
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall)
+                                DropdownMenu(choose, { choose = false }) {
+                                    profile.providers.forEach { provider ->
+                                        DropdownMenuItem(text = { Text(provider.label + " · " + provider.model) },
+                                            onClick = {
+                                                choose = false
+                                                settings.updateProfile { it.copy(selected = provider.id) }
+                                            })
+                                    }
+                                    DropdownMenuItem(text = { Text("Configurar modelos") },
+                                        onClick = { choose = false; onProviders() })
                                 }
                             }
                         }
@@ -155,21 +193,38 @@ fun ChatScreen(
             },
             snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         ) { padding ->
-            Column(modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 if (uiState.messages.isEmpty()) {
                     Welcome(Modifier.weight(1f), viewModel::updateDraft, uiState.draftText.isBlank() && !uiState.isGenerating)
                 } else {
-                    MessageList(uiState.messages, Modifier.weight(1f))
+                    MessageList(uiState.messages, Modifier.weight(1f).widthIn(max = 800.dp)) {
+                        if (!uiState.isGenerating) {
+                            if (active == null && profile.selected != "local") onProviders() else confirmRetry = true
+                        }
+                    }
                 }
                 if (uiState.isGenerating) {
                     GenerationIndicator()
                 }
+                attachment?.let { file ->
+                    TextButton(onClick = { attachment = null }) { Text(file.name + "  ×", maxLines = 1) }
+                }
                 ChatInputBar(
+                    attached = attachment != null,
+                    attach = { file -> if (!file.imageType()) file.text(); attachment = file },
                     text = uiState.draftText,
                     generating = uiState.isGenerating,
                     onCancel = viewModel::cancelGeneration,
                     onTextChange = viewModel::updateDraft,
-                    onSend = viewModel::sendDraft,
+                    onSend = {
+                        if (active == null && profile.selected != "local") onProviders()
+                        else if (uiState.conversation != null) {
+                            val doc = attachment
+                            viewModel.sendDraft(doc?.image(), doc?.suffix().orEmpty())
+                            attachment = null
+                        }
+                    },
                 )
             }
         }
@@ -177,10 +232,10 @@ fun ChatScreen(
 }
 
 @Composable
-private fun MessageList(messages: List<ChatMessageEntity>, modifier: Modifier = Modifier) {
+private fun MessageList(messages: List<ChatMessageEntity>, modifier: Modifier, retry: () -> Unit) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
 
@@ -191,7 +246,15 @@ private fun MessageList(messages: List<ChatMessageEntity>, modifier: Modifier = 
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(messages, key = { it.id }) { message ->
-            MessageBubble(message)
+            Column {
+                MessageBubble(message)
+                Row {
+                    CopyAction(message.content)
+                    if (message.role == "assistant" && message.id == messages.last().id && !message.isStreaming) {
+                        TextButton(onClick = retry) { Text("Regenerar") }
+                    }
+                }
+            }
         }
     }
 }
@@ -246,6 +309,8 @@ private fun GenerationIndicator() {
 
 @Composable
 private fun ChatInputBar(
+    attached: Boolean,
+    attach: (Document) -> Unit,
     text: String,
     generating: Boolean,
     onCancel: () -> Unit,
@@ -254,15 +319,16 @@ private fun ChatInputBar(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.widthIn(max = 800.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
         color = colors.surfaceContainerHigh,
         shape = RoundedCornerShape(30.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.09f)),
     ) {
         Row(
-            modifier = Modifier.padding(start = 20.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
+            PickDocument("Adjuntar", true, attach)
             BasicTextField(
                 value = text,
                 onValueChange = onTextChange,
@@ -273,7 +339,7 @@ private fun ChatInputBar(
                 decorationBox = { field ->
                     Box {
                         if (text.isEmpty()) {
-                            Text("Pregunta a Hermes…", color = colors.onSurfaceVariant, maxLines = 1)
+                            Text("Escribe un mensaje…", color = colors.onSurfaceVariant, maxLines = 1)
                         }
                         field()
                     }
@@ -281,7 +347,7 @@ private fun ChatInputBar(
             )
             FilledIconButton(
                 onClick = if (generating) onCancel else onSend,
-                enabled = generating || text.isNotBlank(),
+                enabled = generating || attached || text.isNotBlank(),
             ) {
                 if (generating) Icon(Icons.Filled.Stop, "Detener respuesta")
                 else Icon(Icons.Filled.ArrowUpward, "Enviar")
@@ -291,22 +357,22 @@ private fun ChatInputBar(
 }
 
 
-// Nous Research · https://github.com/NousResearch/hermes-agent/blob/main/apps/desktop/public/nous-girl-dark.png
+
 @Composable
-private fun HermesPortrait(size: Int) {
-    Image(painterResource(R.drawable.hermes_portrait), null, Modifier.size(size.dp))
+private fun ChatMark(size: Int) {
+    Image(painterResource(R.drawable.chat_mark), null, Modifier.size(size.dp))
 }
 
 @Composable
 private fun Welcome(modifier: Modifier, onDraft: (String) -> Unit, showSuggestions: Boolean) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        HermesPortrait(84)
-        Text("Hermes Mobile", style = MaterialTheme.typography.headlineMedium,
+        ChatMark(84)
+        Text("ChatLLM", style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold)
         Text("¿En qué te ayudo hoy?", color = colors.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 14.dp))

@@ -1,4 +1,32 @@
-# Arquitectura de Hermes Local
+# Arquitectura de ChatLLM 0.2
+
+La aplicación conserva el módulo Android, la identidad interna com.hermeslocal.app, la Activity, Compose Material 3, Navigation, los ViewModels y el esquema Room v1 de la aplicación original. Los nombres internos HermesLocalApp y HermesNavHost se mantienen por compatibilidad.
+
+## Flujo de datos
+
+ChatScreen observa ChatViewModel y ConversationListViewModel. Solo se abre un chat después de la primera consulta a Room. Cambiar de conversación cancela el observador anterior. ChatRepository guarda mensajes en Room y procesa SSE en Dispatchers.IO mediante Retrofit, OkHttp y ChatStreamParser. MarkdownText combina Markwon con bloques delimitados por tres comillas invertidas, resaltado básico y portapapeles.
+
+ConnectionProfile conserva host, puertos y TLS del agente. Sus campos nuevos tienen valores iniciales para poder leer perfiles anteriores. SecureProfileStore cifra los perfiles con Android Keystore. Los mensajes y archivos privados usan el aislamiento de Android sin cifrado adicional de Room. Las claves no se incluyen en el historial. La URL de cada proveedor se valida antes de añadir Authorization y el cliente no sigue redirecciones.
+
+## Integraciones y límites
+
+Las URLs de proveedor y MCP requieren HTTPS salvo en el dispositivo. La configuración de red general permite HTTP por compatibilidad con el dashboard clásico en LAN. Solo debe usarse en redes de confianza. Workspace usa el selector de documentos y copias locales. No tiene acceso general al dispositivo.
+
+El cliente nativo de serve sigue el inicio local documentado por Hermes. Se contrastó la ayuda proporcionada para v0.23.6+canary.20261204T064749Z con una revisión oficial inmediatamente anterior a la hora de compilación. No se conoce el hash exacto del paquete apt. Referencias [inicio de sesión](https://github.com/NousResearch/hermes-agent/blob/2393ce97cbb4a2ff2151001d7043b2271efeb57b/hermes_cli/web_server_dashboard.py), [sonda JSON-RPC](https://github.com/NousResearch/hermes-agent/blob/2393ce97cbb4a2ff2151001d7043b2271efeb57b/scripts/iso-certify.py) y [Skills](https://github.com/NousResearch/hermes-agent/blob/2393ce97cbb4a2ff2151001d7043b2271efeb57b/web/src/lib/api.ts). El token vive en memoria y solo se usa en el origen configurado. No se siguen redirecciones. Se verifica session.list antes de mostrar la conexión y se cierra al abandonar la pantalla. El catálogo requiere las rutas REST de Skills. DashboardApi y DashboardGatewayClient son el adaptador clásico previo, separado de serve.
+
+MCP usa [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) con inicialización, listado paginado y llamadas explícitas. Solo se guarda la URL. No hay permisos permanentes de ejecución. Los resultados se muestran al usuario y no pasan automáticamente al modelo.
+
+## Compilaciones
+
+Build verifica transporte, lint y APK debug y release sin firma. La prueba instrumentada usa un emulador Android 34. Release se reserva para etiquetas v* y utiliza los secretos de firma existentes si están configurados.
+
+---
+
+## Registro histórico de diseño 0.1
+
+Los apartados siguientes documentan la propuesta inicial para Hermes Local. Sus planes y endpoints no describen necesariamente funciones ni protocolos actuales.
+
+## Arquitectura inicial
 
 Este documento registra las decisiones de arquitectura tomadas durante la Fase 1
 (investigación) y sus motivos. Se actualiza a medida que el proyecto avanza.

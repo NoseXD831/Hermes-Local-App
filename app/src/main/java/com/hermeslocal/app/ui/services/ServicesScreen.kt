@@ -1,5 +1,7 @@
 package com.hermeslocal.app.ui.services
 
+import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,14 +95,27 @@ private fun LoadedState(status: GatewayStatusDto, viewModel: ServicesViewModel) 
             value = status.uptimeSeconds?.let { formatUptime(it) } ?: "—",
         )
 
-        Row {
-            Button(onClick = viewModel::start, enabled = !status.connected) { Text("Iniciar") }
+        var action by remember { mutableStateOf("") }
+        if (action.isNotEmpty()) {
+            AlertDialog(onDismissRequest = { action = "" }, title = { Text("¿$action el servicio?") },
+                confirmButton = { Button(onClick = {
+                    when (action) {
+                        "Iniciar" -> viewModel.start()
+                        "Detener" -> viewModel.stop()
+                        else -> viewModel.restart()
+                    }
+                    action = ""
+                }) { Text("Confirmar") } },
+                dismissButton = { OutlinedButton(onClick = { action = "" }) { Text("Cancelar") } })
         }
         Row {
-            OutlinedButton(onClick = viewModel::stop, enabled = status.connected) { Text("Detener") }
+            Button(onClick = { action = "Iniciar" }, enabled = !status.connected) { Text("Iniciar") }
         }
         Row {
-            OutlinedButton(onClick = viewModel::restart) { Text("Reiniciar") }
+            OutlinedButton(onClick = { action = "Detener" }, enabled = status.connected) { Text("Detener") }
+        }
+        Row {
+            OutlinedButton(onClick = { action = "Reiniciar" }) { Text("Reiniciar") }
         }
     }
 }

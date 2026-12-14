@@ -1,6 +1,6 @@
 # Atribuciones
 
-Hermes Local es un proyecto independiente. No contiene código copiado de
+ChatLLM es un proyecto independiente. No contiene código copiado de
 otros repositorios, pero su diseño se inspiró en la investigación de los
 siguientes proyectos open source:
 

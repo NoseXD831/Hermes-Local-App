@@ -20,8 +20,8 @@ class ConversationListViewModel(
     private val defaultModelId: String,
 ) : ViewModel() {
 
-    val conversations: StateFlow<List<ConversationEntity>> = repository.observeConversations()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val conversations: StateFlow<List<ConversationEntity>?> = repository.observeConversations()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun createConversation(onCreated: (ConversationEntity) -> Unit) {
         viewModelScope.launch {

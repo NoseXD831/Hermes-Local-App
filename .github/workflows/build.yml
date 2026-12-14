@@ -21,6 +21,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Test ChatLLM
+        run: ./gradlew testDebugUnitTest
+
       - name: Lint
         run: ./gradlew lintDebug
 
@@ -38,16 +41,67 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: hermes-local-debug
+          name: chatllm-debug
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Assemble unsigned release APK
-        if: github.ref == 'refs/heads/main'
         run: ./gradlew assembleRelease
 
       - name: Upload unsigned release APK
-        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: hermes-local-release-unsigned
+          name: chatllm-release-unsigned
           path: app/build/outputs/apk/release/*.apk
+
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: KVM for the ephemeral runner
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+      - name: Compile device tests
+        run: ./gradlew assembleDebugAndroidTest
+      - name: Android 34
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -camera-back none
+          script: ./gradlew connectedDebugAndroidTest
+
+  local-provider:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Local OpenAI-compatible inference
+        run: |
+          docker run --detach --name local-model --publish 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          curl --retry 10 --retry-connrefused --fail http://127.0.0.1:11434/api/version
+          docker exec local-model ollama pull smollm2:135m
+          CHATLLM_LOCAL_TEST=yes ./gradlew testDebugUnitTest --tests '*TransportTest.localInference' --no-build-cache

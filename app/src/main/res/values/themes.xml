@@ -2,8 +2,10 @@
     <!-- El tema real (colores Compose) vive en ui/theme/Theme.kt; este estilo XML solo
          fija la ventana para el splash/antes de que Compose tome el control. -->
     <style name="Theme.HermesLocal" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/carbon_950</item>
-        <item name="android:statusBarColor" tools:targetApi="21">@color/carbon_950</item>
-        <item name="android:navigationBarColor" tools:targetApi="21">@color/carbon_950</item>
+        <item name="android:windowBackground">@drawable/chat_launch</item>
+        <item name="android:statusBarColor" tools:targetApi="21">@android:color/black</item>
+        <item name="android:navigationBarColor" tools:targetApi="21">@android:color/black</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@android:color/black</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

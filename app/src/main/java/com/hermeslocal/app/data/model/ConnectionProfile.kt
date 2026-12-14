@@ -17,4 +17,17 @@ data class ConnectionProfile(
     /** Puerto del dashboard REST+WS (hermes dashboard), o null si no se usa administración. */
     val dashboardPort: Int? = 8787,
     val useHttps: Boolean = false,
+    val servePort: Int = 9119,
+    val providers: List<Provider> = emptyList(),
+    val selected: String = "",
+    val skills: List<Instruction> = emptyList(),
+    val mcpUrls: List<String> = emptyList(),
 )
+
+@Serializable
+data class Provider(val id: String, val label: String, val url: String, val key: String, val model: String)
+
+@Serializable
+data class Instruction(val name: String, val body: String, val enabled: Boolean = false)
+
+fun ConnectionProfile.provider() = providers.find { it.id == selected }

@@ -33,9 +33,13 @@ class ChatViewModel(
 
     private var generationJob: Job? = null
 
+    private var observation: Job? = null
+
     fun openConversation(conversation: ConversationEntity) {
-        _uiState.value = _uiState.value.copy(conversation = conversation, messages = emptyList())
-        repository.observeMessages(conversation.id)
+        observation?.cancel()
+        cancelGeneration()
+        _uiState.value = ChatUiState(conversation = conversation)
+        observation = repository.observeMessages(conversation.id)
             .onEach { messages -> _uiState.value = _uiState.value.copy(messages = messages) }
             .launchIn(viewModelScope)
     }
@@ -44,20 +48,24 @@ class ChatViewModel(
         _uiState.value = _uiState.value.copy(draftText = text)
     }
 
-    fun sendDraft() {
+    fun sendDraft(image: String? = null, suffix: String = "", regenerate: Boolean = false) {
+        val previous = _uiState.value.messages
+        val retry = if (regenerate) previous.lastOrNull()?.takeIf { it.role == "assistant" } ?: return else null
+        val history = if (regenerate) previous.dropLast(2) else previous
         val conversation = _uiState.value.conversation ?: return
-        val text = _uiState.value.draftText.trim()
+        val text = if (regenerate) previous.getOrNull(previous.lastIndex - 1)?.content ?: return
+            else (_uiState.value.draftText + suffix).trim()
         if (text.isEmpty() || _uiState.value.isGenerating) return
 
-        _uiState.value = _uiState.value.copy(draftText = "", isGenerating = true, errorMessage = null)
+        _uiState.value = _uiState.value.copy(draftText = if (regenerate) _uiState.value.draftText else "", isGenerating = true, errorMessage = null)
 
         generationJob = viewModelScope.launch {
-            val history = _uiState.value.messages
+
             repository.sendMessage(
                 profile = activeProfileProvider(),
                 conversation = conversation,
                 history = history,
-                userText = text,
+                userText = text, image = image, retry = retry,
             ).collect { event ->
                 when (event) {
                     is SendMessageEvent.Delta -> Unit // la UI lee el mensaje vía Room (observeMessages)
@@ -86,6 +94,7 @@ class ChatViewModel(
      * pantalla vuelva al estado "sin conversación" y ChatScreen abra/cree otra. */
     fun clearOpenConversation() {
         cancelGeneration()
+        observation?.cancel()
         _uiState.value = ChatUiState()
     }
 }

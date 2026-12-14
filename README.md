@@ -1,40 +1,26 @@
-# Hermes Local
+# ChatLLM
 
-Cliente y administrador móvil nativo para Android de un
-[Hermes Agent](https://hermes-agent.nousresearch.com) autoalojado corriendo en
-Termux.
+Cliente Android nativo para conversar con modelos de OpenRouter y servidores compatibles con OpenAI Chat Completions. Hermes Agent es una integración opcional. Android 8.0 o superior.
 
-> ⚠️ Proyecto en desarrollo activo. Ver [ARCHITECTURE.md](ARCHITECTURE.md) para
-> las decisiones de diseño y [CHANGELOG.md](CHANGELOG.md) para el progreso.
+## Primera conversación
 
-## Qué es
+1. Toca **Elegir modelo → Configurar modelos** o **Configuración → Proveedores y modelos**.
+2. Elige OpenRouter, OpenAI o Personalizado. Escribe la URL base con su versión, por ejemplo `https://openrouter.ai/api/v1`. La aplicación añade `/chat/completions`. Usa HTTPS fuera del dispositivo.
+3. Introduce la clave cuando sea necesaria. Pulsa **Consultar modelos** o escribe el identificador exacto. Guarda un perfil por modelo.
+4. Vuelve al chat y elige el perfil desde el encabezado. Los cambios de proveedor afectan al siguiente envío, incluido el historial del chat abierto. Inicia una conversación nueva para separar contextos.
+5. El clip permite adjuntar una imagen PNG, JPEG o GIF de hasta 4 MiB a modelos de visión o incluir un archivo de texto UTF-8 de hasta 128 KiB. El texto se guarda en el historial. La imagen se transmite solo en ese turno. Al regenerar se sustituye la última respuesta sin reenviar imágenes.
 
-Hermes Local combina:
+## Herramientas
 
-- La experiencia de chat de un cliente LLM moderno (streaming, markdown,
-  bloques de código, historial, selector de modelos).
-- Administración real de tu Hermes Agent: iniciar/detener/reiniciar, estado
-  del gateway, logs en vivo, cron jobs, skills y configuraciones.
-- Identidad visual propia: tema oscuro, grafito, detalles naranja.
+- **Workspace** guarda copias privadas de documentos seleccionados con Android. Permite exportarlas y eliminarlas con confirmación. No ejecuta comandos.
+- **Skills** importa instrucciones de texto, incluido SKILL.md. Revísalas antes de activarlas. Se agregan como mensajes de sistema y pueden consumir contexto. No se instalan dependencias ni se ejecutan scripts o herramientas de Hermes.
+- **Servidores MCP** acepta una URL Streamable HTTP de la versión 2025-06-18. Puede usar un token Bearer temporal. La aplicación lista herramientas y permite invocarlas manualmente con argumentos JSON. Cada llamada requiere confirmación. Verifica el servidor y los argumentos. No hay ejecución autónoma del modelo. Salir cierra la conexión.
+- **Integraciones → Hermes Agent** usa el panel web de la instalación, si está disponible. Para Termux con `hermes serve`, el valor inicial es `127.0.0.1:9119`. La sesión y autenticación pertenecen al cliente web servido por Hermes. Cargar el panel no garantiza acceso JSON-RPC. Los accesos al dashboard clásico y a `api-server` requieren servicios compatibles separados. No expongas los servicios locales a Internet.
 
-No es un fork de ningún proyecto existente. Se desarrolló investigando
-[RikkaHub](https://github.com/rikkahub/rikkahub) (experiencia de chat) y
-[Hermes Mobile de Hy4ri](https://github.com/Hy4ri/hermes-mobile)
-(administración real de Hermes Agent, el proyecto de la comunidad que cubre
-ese rol — no existe una app oficial de ese nombre publicada por Nous
-Research).
+## Compilación
 
-## Requisitos
+Usa JDK 17 y Android SDK 35. Ejecuta `./gradlew testDebugUnitTest lintDebug assembleDebug`. Con un emulador de prueba limpio ejecuta `./gradlew connectedDebugAndroidTest`. Los tests de transporte usan MockWebServer y no necesitan claves reales. El trabajo local-provider del PR comprueba además inferencia en Ollama con smollm2:135m en el runner efímero, sin enviar datos de usuarios.
 
-- Hermes Agent instalado y corriendo en Termux (no se incluye ni se
-  reinstala — usa tu instalación existente).
-- Tu teléfono y el host de Termux en la misma red local (o un túnel SSH).
+El APK de prueba se guarda en `app/build/outputs/apk/debug/`. La variante release requiere firma para instalarse. Mantén el mismo certificado y la misma variante para actualizar sin perder el historial. Las compilaciones debug de distintos runners pueden usar certificados diferentes.
 
-## Estado del proyecto
-
-Ver [CHANGELOG.md](CHANGELOG.md).
-
-## Licencia
-
-[GNU AGPLv3](LICENSE). Ver también [NOTICE.md](NOTICE.md) para atribución de
-proyectos de referencia.
+Consulta [arquitectura](ARCHITECTURE.md), [cambios](CHANGELOG.md) y [atribuciones](NOTICE.md).

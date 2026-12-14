@@ -16,6 +16,9 @@ interface ConversationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(conversation: ConversationEntity)
 
+    @Query("UPDATE conversations SET lastMessageAt = :time, title = COALESCE(:title, title) WHERE id = :id")
+    suspend fun touch(id: String, time: Long, title: String?)
+
     @Delete
     suspend fun delete(conversation: ConversationEntity)
 

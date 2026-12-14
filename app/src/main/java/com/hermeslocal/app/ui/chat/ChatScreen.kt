@@ -235,7 +235,7 @@ fun ChatScreen(
 private fun MessageList(messages: List<ChatMessageEntity>, modifier: Modifier, retry: () -> Unit) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
 
@@ -367,7 +367,7 @@ private fun ChatMark(size: Int) {
 private fun Welcome(modifier: Modifier, onDraft: (String) -> Unit, showSuggestions: Boolean) {
     val colors = MaterialTheme.colorScheme
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {

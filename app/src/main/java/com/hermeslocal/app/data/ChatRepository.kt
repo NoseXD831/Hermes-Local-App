@@ -11,7 +11,6 @@ import com.hermeslocal.app.data.remote.ApiClientFactory
 import com.hermeslocal.app.data.remote.ChatStreamParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.flowOn
@@ -72,6 +71,7 @@ class ChatRepository(
             content = userText,
             createdAt = now,
         )
+        check(profile.provider() != null || profile.selected == "local") { "Selecciona un proveedor" }
         val model = profile.provider()?.model ?: conversation.modelId
         val api = ApiClientFactory.createChatApi(profile)
         val messages = mutableListOf<ChatMessageDto>()
@@ -90,8 +90,7 @@ class ChatRepository(
         }
         messages += ChatMessageDto("user", content)
         if (retry == null) chatMessageDao.upsert(userMessage)
-        conversationDao.upsert(conversation.copy(lastMessageAt = now,
-            title = if (history.isEmpty()) userText.take(50).substringBefore('\n') else conversationDao.observeAll().first().find { it.id == conversation.id }?.title ?: conversation.title))
+        conversationDao.touch(conversation.id, now, if (history.isEmpty()) userText.take(50).substringBefore('\n') else null)
         val response = api.streamChatCompletion(ChatCompletionRequest(model, messages, true))
         if (!response.isSuccessful) {
             response.errorBody()?.close()

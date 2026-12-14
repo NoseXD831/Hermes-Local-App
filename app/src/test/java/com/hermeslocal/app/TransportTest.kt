@@ -12,6 +12,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TransportTest {
+    @Test fun localInference() {
+        org.junit.Assume.assumeTrue(System.getenv("CHATLLM_LOCAL_TEST") == "yes")
+        val provider = Provider("ci", "Ollama", "http://127.0.0.1:11434/v1", "", "smollm2:135m")
+        val profile = ConnectionProfile("p", "Test", "invalid.invalid", providers = listOf(provider), selected = "ci")
+        runBlocking {
+            val api = ApiClientFactory.createChatApi(profile)
+            val response = api.streamChatCompletion(ChatCompletionRequest(provider.model,
+                listOf(ChatMessageDto("user", JsonPrimitive("Reply with the single word Hello."))), true))
+            assertTrue(response.isSuccessful)
+            val parts = ChatStreamParser.parse(requireNotNull(response.body())).toList()
+            assertTrue(parts.any { !it.choices.firstOrNull()?.delta?.content.isNullOrBlank() })
+        }
+    }
+
     @Test fun independentChat() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Hola\"}}]}\n\ndata: [DONE]\n\n"))

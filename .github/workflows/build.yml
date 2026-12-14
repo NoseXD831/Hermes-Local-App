@@ -79,3 +79,25 @@ jobs:
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
           adb shell input keyevent 82
           ./gradlew connectedDebugAndroidTest
+
+  local-provider:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Local OpenAI-compatible inference
+        run: |
+          docker run --detach --name local-model --publish 127.0.0.1:11434:11434 ollama/ollama:0.6.8
+          curl --retry 10 --retry-connrefused --fail http://127.0.0.1:11434/api/version
+          docker exec local-model ollama pull smollm2:135m
+          CHATLLM_LOCAL_TEST=yes ./gradlew testDebugUnitTest --tests '*TransportTest.localInference' --no-build-cache

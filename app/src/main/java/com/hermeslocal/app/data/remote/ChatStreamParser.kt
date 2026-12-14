@@ -28,8 +28,6 @@ object ChatStreamParser {
                 if (payload.isEmpty()) continue
 
                 emit(json.decodeFromString<ChatCompletionChunk>(payload))
-                // Un chunk que no parsea se ignora en vez de romper el stream entero;
-                // el repositorio de más arriba decide si eso cuenta como error de conexión.
             }
         }
     }

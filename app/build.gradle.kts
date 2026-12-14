@@ -93,6 +93,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
 
+    implementation("com.google.errorprone:error_prone_annotations:2.28.0")
+    implementation("io.noties.markwon:ext-strikethrough:${libs.versions.markwon.get()}")
     implementation(libs.markwon.core)
     implementation(libs.markwon.html)
     implementation(libs.markwon.ext.tables)

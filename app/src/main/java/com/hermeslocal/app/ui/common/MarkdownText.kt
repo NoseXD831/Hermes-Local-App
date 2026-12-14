@@ -1,6 +1,11 @@
 package com.hermeslocal.app.ui.common
 
 import android.widget.TextView
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,7 +30,7 @@ import io.noties.markwon.html.HtmlPlugin
  * del texto normal.
  */
 @Composable
-fun MarkdownText(
+private fun Prose(
     markdown: String,
     modifier: Modifier = Modifier,
     color: Color = LocalContentColor.current,
@@ -46,4 +51,48 @@ fun MarkdownText(
             markwon.setMarkdown(textView, markdown)
         },
     )
+}
+
+@Composable
+fun CopyAction(value: String) {
+    val ctx = LocalContext.current
+    TextButton(onClick = {
+        ctx.getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newPlainText("ChatLLM", value))
+    }) { Text("Copiar") }
+}
+
+@Composable
+fun MarkdownText(markdown: String, modifier: Modifier = Modifier, color: Color = LocalContentColor.current) {
+    val pieces = remember(markdown) { markdown.split("```") }
+    Column(modifier) {
+        pieces.forEachIndexed { index, part ->
+            if (index % 2 == 0) {
+                if (part.isNotBlank()) Prose(part, color = color)
+            } else {
+                val code = part.substringAfter('\n').removeSuffix("\n")
+                val accent = MaterialTheme.colorScheme.primary
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row {
+                            Text(part.substringBefore('\n', "Código").take(30), Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge)
+                            CopyAction(code)
+                        }
+                        val highlighted = remember(code, accent) {
+                            buildAnnotatedString {
+                                append(code)
+                                val syntax = Regex("""//[^\n]*|#[^\n]*|"[^"\n]*"|\b(fun|val|var|const|if|else|return|class|def|import|from|for|in|let|function|true|false|null|[0-9]+)\b""")
+                                syntax.findAll(code).forEach {
+                                    addStyle(SpanStyle(color = accent), it.range.first, it.range.last + 1)
+                                }
+                            }
+                        }
+                        Text(highlighted, Modifier.horizontalScroll(rememberScrollState()),
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+    }
 }

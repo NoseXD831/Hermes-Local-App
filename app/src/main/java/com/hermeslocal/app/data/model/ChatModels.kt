@@ -12,19 +12,19 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ChatMessageDto(
     val role: String, // "system" | "user" | "assistant"
-    val content: String,
+    val content: kotlinx.serialization.json.JsonElement,
 )
 
 @Serializable
 data class ChatCompletionRequest(
     val model: String,
     val messages: List<ChatMessageDto>,
-    val stream: Boolean = true,
+    val stream: Boolean,
 )
 
 @Serializable
 data class ChatCompletionChunk(
-    val id: String,
+    val id: String = "",
     val choices: List<ChunkChoice>,
 )
 

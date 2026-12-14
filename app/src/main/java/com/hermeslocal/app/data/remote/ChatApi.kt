@@ -17,9 +17,9 @@ import retrofit2.http.Streaming
 interface ChatApi {
 
     @Streaming
-    @POST("v1/chat/completions")
+    @POST("chat/completions")
     suspend fun streamChatCompletion(@Body request: ChatCompletionRequest): Response<ResponseBody>
 
-    @GET("v1/models")
+    @GET("models")
     suspend fun listModels(): ModelsResponse
 }

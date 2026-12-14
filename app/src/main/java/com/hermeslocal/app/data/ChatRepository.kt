@@ -11,7 +11,12 @@ import com.hermeslocal.app.data.remote.ApiClientFactory
 import com.hermeslocal.app.data.remote.ChatStreamParser
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.serialization.json.*
+import com.hermeslocal.app.data.model.provider
 
 sealed interface SendMessageEvent {
     data class Delta(val textSoFar: String) : SendMessageEvent
@@ -56,6 +61,8 @@ class ChatRepository(
         conversation: ConversationEntity,
         history: List<ChatMessageEntity>,
         userText: String,
+        image: String? = null,
+        retry: ChatMessageEntity? = null,
     ): Flow<SendMessageEvent> = kotlinx.coroutines.flow.flow {
         val now = System.currentTimeMillis()
         val userMessage = ChatMessageEntity(
@@ -65,49 +72,60 @@ class ChatRepository(
             content = userText,
             createdAt = now,
         )
-        chatMessageDao.upsert(userMessage)
-        conversationDao.upsert(conversation.copy(lastMessageAt = now))
-
-        val assistantMessageId = UUID.randomUUID().toString()
-        var assistantMessage = ChatMessageEntity(
-            id = assistantMessageId,
-            conversationId = conversation.id,
-            role = "assistant",
-            content = "",
-            createdAt = System.currentTimeMillis(),
-            isStreaming = true,
-        )
-        chatMessageDao.upsert(assistantMessage)
-
+        val model = profile.provider()?.model ?: conversation.modelId
         val api = ApiClientFactory.createChatApi(profile)
-        val requestMessages = (history + userMessage).map { ChatMessageDto(it.role, it.content) }
-        val request = ChatCompletionRequest(model = conversation.modelId, messages = requestMessages, stream = true)
-
-        val response = api.streamChatCompletion(request)
-        val body = response.body()
-        if (!response.isSuccessful || body == null) {
-            emit(SendMessageEvent.Error("Hermes Agent respondió ${response.code()}"))
-            assistantMessage = assistantMessage.copy(isStreaming = false)
-            chatMessageDao.update(assistantMessage)
-            return@flow
+        val messages = mutableListOf<ChatMessageDto>()
+        profile.skills.filter { it.enabled }.forEach {
+            messages += ChatMessageDto("system", JsonPrimitive(it.body))
         }
-
-        val accumulated = StringBuilder()
-        ChatStreamParser.parse(body).collect { chunk ->
-            val deltaText = chunk.choices.firstOrNull()?.delta?.content.orEmpty()
-            if (deltaText.isNotEmpty()) {
-                accumulated.append(deltaText)
-                assistantMessage = assistantMessage.copy(content = accumulated.toString())
-                chatMessageDao.update(assistantMessage)
-                emit(SendMessageEvent.Delta(accumulated.toString()))
+        history.filter { it.content.isNotBlank() }.forEach {
+            messages += ChatMessageDto(it.role, JsonPrimitive(it.content))
+        }
+        val content = if (image == null) JsonPrimitive(userText) else buildJsonArray {
+            addJsonObject { put("type", "text"); put("text", userText) }
+            addJsonObject {
+                put("type", "image_url")
+                putJsonObject("image_url") { put("url", image) }
             }
         }
-
-        assistantMessage = assistantMessage.copy(isStreaming = false)
-        chatMessageDao.update(assistantMessage)
-        conversationDao.upsert(conversation.copy(lastMessageAt = System.currentTimeMillis()))
+        messages += ChatMessageDto("user", content)
+        if (retry == null) chatMessageDao.upsert(userMessage)
+        conversationDao.upsert(conversation.copy(lastMessageAt = now,
+            title = if (history.isEmpty()) userText.take(50).substringBefore('\n') else conversationDao.observeAll().first().find { it.id == conversation.id }?.title ?: conversation.title))
+        val response = api.streamChatCompletion(ChatCompletionRequest(model, messages, true))
+        if (!response.isSuccessful) {
+            response.errorBody()?.close()
+            error("HTTP ${response.code()} · Comprueba el modelo, la URL y la clave")
+        }
+        val body = response.body() ?: error("Respuesta vacía")
+        var answer = retry ?: ChatMessageEntity(UUID.randomUUID().toString(), conversation.id,
+            "assistant", "", System.currentTimeMillis())
+        val accumulated = StringBuilder()
+        try {
+            coroutineScope {
+                val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { body.close() }
+                }
+                try {
+                    ChatStreamParser.parse(body).collect { chunk ->
+                        val delta = chunk.choices.firstOrNull()?.delta?.content.orEmpty()
+                        if (delta.isNotEmpty()) {
+                            accumulated.append(delta)
+                            answer = answer.copy(content = accumulated.toString(), isStreaming = true)
+                            chatMessageDao.upsert(answer)
+                            emit(SendMessageEvent.Delta(answer.content))
+                        }
+                    }
+                } finally { closer.cancel() }
+            }
+            check(accumulated.isNotEmpty()) { "El proveedor no devolvió texto por streaming" }
+        } finally {
+            withContext(NonCancellable) {
+                if (accumulated.isNotEmpty()) chatMessageDao.update(answer.copy(isStreaming = false))
+            }
+        }
         emit(SendMessageEvent.Completed)
-    }.catch { throwable ->
-        emit(SendMessageEvent.Error(throwable.message ?: "Error de conexión con Hermes Agent"))
+    }.flowOn(Dispatchers.IO).catch { throwable ->
+        emit(SendMessageEvent.Error(throwable.message ?: "Error de conexión"))
     }
 }

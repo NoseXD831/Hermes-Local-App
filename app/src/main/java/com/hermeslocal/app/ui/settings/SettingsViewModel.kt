@@ -23,7 +23,7 @@ class SettingsViewModel(private val profileStore: SecureProfileStore) : ViewMode
     fun updateDashboardPort(port: Int?) = updateProfile { it.copy(dashboardPort = port) }
     fun updateUseHttps(useHttps: Boolean) = updateProfile { it.copy(useHttps = useHttps) }
 
-    private fun updateProfile(transform: (ConnectionProfile) -> ConnectionProfile) {
+    fun updateProfile(transform: (ConnectionProfile) -> ConnectionProfile) {
         val updated = transform(_profile.value)
         _profile.value = updated
         profileStore.saveProfile(updated)

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "hermes-local"
+rootProject.name = "ChatLLM"
 include(":app")

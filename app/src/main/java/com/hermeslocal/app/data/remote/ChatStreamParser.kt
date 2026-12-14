@@ -19,15 +19,15 @@ object ChatStreamParser {
 
     fun parse(body: ResponseBody): Flow<ChatCompletionChunk> = flow {
         body.byteStream().bufferedReader().use { reader: BufferedReader ->
-            reader.lineSequence().forEach { rawLine ->
+            for (rawLine in reader.lineSequence()) {
                 val line = rawLine.trim()
-                if (!line.startsWith("data:")) return@forEach
+                if (!line.startsWith("data:")) continue
 
                 val payload = line.removePrefix("data:").trim()
-                if (payload == "[DONE]" || payload.isEmpty()) return@forEach
+                if (payload == "[DONE]") break
+                if (payload.isEmpty()) continue
 
-                runCatching { json.decodeFromString<ChatCompletionChunk>(payload) }
-                    .onSuccess { emit(it) }
+                emit(json.decodeFromString<ChatCompletionChunk>(payload))
                 // Un chunk que no parsea se ignora en vez de romper el stream entero;
                 // el repositorio de más arriba decide si eso cuenta como error de conexión.
             }

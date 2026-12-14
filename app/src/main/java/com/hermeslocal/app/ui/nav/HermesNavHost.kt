@@ -56,11 +56,15 @@ fun HermesNavHost(app: HermesLocalApp) {
         }
     }
 
+    val settings: SettingsViewModel = viewModel(factory = factory)
+    val open: (HermesDestination) -> Unit = { target ->
+        navController.navigate(target.route) { launchSingleTop = true }
+    }
     NavHost(navController, startDestination = HermesDestination.Chat.route) {
         composable(HermesDestination.Chat.route) {
             val viewModel: ChatViewModel = viewModel(factory = factory)
             val conversationListViewModel: ConversationListViewModel = viewModel(factory = factory)
-            ChatScreen(viewModel, conversationListViewModel) {
+            ChatScreen(viewModel, conversationListViewModel, settings, { open(HermesDestination.Providers) }) {
                 navController.navigate(HermesDestination.Settings.route) { launchSingleTop = true }
             }
         }
@@ -76,11 +80,10 @@ fun HermesNavHost(app: HermesLocalApp) {
             val viewModel: LogsViewModel = viewModel(factory = factory)
             LogsScreen(viewModel)
         }
-        section(HermesDestination.Settings) {
-            val viewModel: SettingsViewModel = viewModel(factory = factory)
-            SettingsScreen(viewModel) { destination ->
-                navController.navigate(destination.route) { launchSingleTop = true }
-            }
+        listOf(HermesDestination.Settings, HermesDestination.Providers, HermesDestination.Workspace,
+            HermesDestination.Instructions, HermesDestination.Mcp, HermesDestination.Integrations,
+            HermesDestination.Agent).forEach { target ->
+            section(target) { SettingsScreen(settings, target, open) }
         }
     }
 }

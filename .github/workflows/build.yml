@@ -45,12 +45,36 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Assemble unsigned release APK
-        if: github.ref == 'refs/heads/main'
         run: ./gradlew assembleRelease
 
       - name: Upload unsigned release APK
-        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: chatllm-release-unsigned
           path: app/build/outputs/apk/release/*.apk
+
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android 34
+        run: |
+          sdkmanager "system-images;android-34;google_apis;x86_64" "emulator"
+          echo no | avdmanager create avd -n chatllm -k "system-images;android-34;google_apis;x86_64"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -avd chatllm -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          ./gradlew connectedDebugAndroidTest
